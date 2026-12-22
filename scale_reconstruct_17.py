@@ -142,8 +142,7 @@ def evaluate_qwen(model, projection, readout, items, prompts, stats, device, bat
             preds.append(qwen_forward(model, projection, readout, b, prompts, device,
                                       condition, d).cpu())
         pred = unstandardize(torch.cat(preds), items, stats)
-        nrmse, mae, values, targets = vector_errors(pred, items, stats)
-        mask = torch.stack([e["mask"] for e in items]).numpy()
+        nrmse, mae, values, targets, mask = vector_errors(pred, items, stats)
         out[condition] = {"nrmse": nrmse, "mae": mae, "values": values,
                           "targets": targets, "mask": mask}
     return out
