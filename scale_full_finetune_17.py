@@ -87,7 +87,7 @@ def main():
     model_id=MODELS['large']
     outdir=OUT/'full-finetune-1p7b'; outdir.mkdir(exist_ok=True)
     resume=outdir/'resume.pt'; best_path=outdir/'best.pt'
-    tok=AutoTokenizer.from_pretrained(model_id,revision=revision,local_files_only=True)
+    tok=AutoTokenizer.from_pretrained(model_id,revision=revision,local_files_only=resume.exists())
     if resume.exists():
         # A full checkpoint already contains the pretrained weights. Rebuild from
         # cached config so checkpoint rotation does not also require HF shards.
