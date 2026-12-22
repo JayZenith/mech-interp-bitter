@@ -1,0 +1,1 @@
+{"attention": {"bilinear": {"exact": 48, "n": 72, "shuffled": 27}, "raw": {"exact": 38, "n": 72, "shuffled": 25}}, "matmul": {"bilinear": {"exact": 53, "n": 72, "shuffled": 17}, "raw": {"exact": 33, "n": 72, "shuffled": 18}}, "mlp": {"bilinear": {"exact": 68, "n": 72, "shuffled": 12}, "raw": {"exact": 61, "n": 72, "shuffled": 11}}}

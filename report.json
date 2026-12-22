@@ -1,0 +1,76 @@
+{
+  "dev": {
+    "pairs": 100,
+    "classes": {
+      "invalid/invalid": 100
+    },
+    "invalid_outputs": 200
+  },
+  "choices-dev": {
+    "pairs": 100,
+    "classes": {
+      "invalid/invalid": 100
+    },
+    "invalid_outputs": 200
+  },
+  "tabular-dev": {
+    "pairs": 100,
+    "classes": {
+      "false/false": 19,
+      "invalid/false": 23,
+      "false/invalid": 4,
+      "invalid/invalid": 54
+    },
+    "invalid_outputs": 135
+  },
+  "ledger-dev": {
+    "pairs": 100,
+    "classes": {
+      "false/false": 20,
+      "false/true": 7,
+      "true/true": 58,
+      "true/false": 15
+    },
+    "invalid_outputs": 0
+  },
+  "ledger-train": {
+    "pairs": 100,
+    "classes": {
+      "invalid/invalid": 12,
+      "true/true": 57,
+      "false/invalid": 1,
+      "true/invalid": 2,
+      "true/false": 8,
+      "invalid/false": 10,
+      "false/true": 3,
+      "false/false": 4,
+      "invalid/true": 3
+    },
+    "invalid_outputs": 40
+  },
+  "profile": {
+    "records": 10,
+    "disk_MiB": [
+      384.81,
+      376.41,
+      384.81,
+      376.41,
+      384.81,
+      376.41,
+      384.81,
+      376.41,
+      384.81,
+      376.41
+    ],
+    "max_RSS_GiB": 3.5275115966796875,
+    "max_phase_swap_growth_MiB": 0.0,
+    "net_system_swap_change_MiB": 0.0,
+    "median_seconds": {
+      "first": 2.897263666469371,
+      "backward": 5.794262729032198,
+      "replay": 2.904559479036834,
+      "regenerated": 2.898328020994086
+    }
+  },
+  "train-edits": 192
+}

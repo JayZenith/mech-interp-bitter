@@ -1,0 +1,1 @@
+{"target": "HuggingFaceTB/SmolLM-135M-Instruct", "revision": "b5f4b394abe60fe0e4d666139e57bfce520302a9", "split": "test", "selection": "first-generation instruction model, excluded from training and development", "fixed_false_alarm_rate": 0.05}

@@ -1,0 +1,1 @@
+{"archive": "weights-12fd25f77366fa6b3b4b768ec3050bf629380bac.safetensors", "precision": "float32", "repo": "HuggingFaceTB/SmolLM2-135M-Instruct", "revision": "12fd25f77366fa6b3b4b768ec3050bf629380bac", "sha256": "ec72efc55a9cf5772947e97ef229cffb2e1330aca10d4992c510c099197eb33d", "torch": "2.6.0"}

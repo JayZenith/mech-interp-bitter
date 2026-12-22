@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+stages/scale/train/
+stages/scale/dev/
+stages/scale/test/
+stages/scale/*/values.bin
+stages/scale/*/records/
+offline-papers/
+*.log

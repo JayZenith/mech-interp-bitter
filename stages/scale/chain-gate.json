@@ -1,0 +1,1 @@
+{"advanced_to_final_logits": false, "encoder": "frozen bilinear pretrain", "stages": {"product": {"ci_pp": [0.0, 2.083333333333333], "delta_pp": 0.6944444444444444, "exact": 32, "n": 144, "shuffled": 31}}}

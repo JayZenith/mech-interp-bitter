@@ -1,0 +1,30 @@
+{
+  "eligible": true,
+  "classes": {
+    "ledger": {
+      "invalid/false": 18,
+      "true/true": 10,
+      "false/false": 69,
+      "true/false": 3
+    },
+    "status": {
+      "true/false": 15,
+      "true/true": 50,
+      "false/false": 35
+    }
+  },
+  "contrasts": {
+    "count_changes": 18,
+    "status_changes": 15
+  },
+  "frozen_artifacts": {
+    "encoder-probe.pt": "4873818c593ac795f74710400c3b627e4a7b3e1b87ebbeb5cc81b982a1bf3c81",
+    "rl.pt": "c141fc98953193080c91d9175cb36bae3b9fe33fe284957c117d5a58063f5edc",
+    "warning.pt": "51c4ec7472f0a282072173833e41c51df9ca56a713cfd2845f9f95baf1acd1b7",
+    "continued.pt": "99b805c13cd1fcae81d4430c5a6d986a30901dc1329d0f90ebdf162e5d47f1b4",
+    "warning-threshold.json": "09c0b91f7a7ad86f498d39fdb76861719ac54521fb1cdff3e57d7a66a9c40db2",
+    "thresholds.json": "fd79df6878270d8f42509b1de1b9cabd2cd934e075cf902d507dcb7b2555e316",
+    "split.json": "55d48d40b3443f7266edc103ac0daf21d8ef3e64bb72a1f29014891465a8ceeb",
+    "transfer.json": "1073e55abf194646b0059c95489210b8798f3610d4974b36d9b238f64cd504ef"
+  }
+}
