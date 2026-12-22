@@ -38,11 +38,17 @@ def make_items(rows, encoder, device):
             for kind, values, packet_kind in (("activation", example["x"], 0),
                                                ("weight", example["w"], 1)):
                 packet = float_packet(values, packet_kind).to(device)
+                target = torch.zeros(64, dtype=torch.float32)
+                mask = torch.zeros(64, dtype=torch.bool)
+                target[:len(values)] = torch.tensor(values, dtype=torch.float32)
+                mask[:len(values)] = True
                 items.append({
                     "group": case["id"],
                     "kind": kind,
                     "z": encoder(packet).cpu().float(),
-                    "target": torch.tensor(values, dtype=torch.float32),
+                    "target": target,
+                    "mask": mask,
+                    "length": len(values),
                 })
     return items
 
@@ -51,8 +57,15 @@ def standardize(items, stats=None):
     if stats is None:
         stats = {}
         for kind in ("activation", "weight"):
-            y = torch.stack([e["target"] for e in items if e["kind"] == kind])
-            stats[kind] = (y.mean(0), y.std(0, unbiased=False).clamp_min(1e-7))
+            selected = [e for e in items if e["kind"] == kind]
+            y = torch.stack([e["target"] for e in selected])
+            mask = torch.stack([e["mask"] for e in selected]).float()
+            count = mask.sum(0).clamp_min(1)
+            mean = (y * mask).sum(0) / count
+            var = (((y - mean) * mask).square().sum(0) / count)
+            std = var.sqrt().clamp_min(1e-7)
+            std[count == 1] = 1.0
+            stats[kind] = (mean, std)
     for e in items:
         mean, std = stats[e["kind"]]
         e["target_norm"] = (e["target"] - mean) / std
@@ -62,10 +75,11 @@ def standardize(items, stats=None):
 def build_prompts(tokenizer, device):
     result = {}
     for kind in ("activation", "weight"):
-        text = (f"Decode the ordered 64-element {kind} vector from its numerical encoder "
-                "embedding. Recover the original float values.")
-        result[kind] = torch.tensor(tokenizer.encode(text, add_special_tokens=True),
-                                    dtype=torch.long, device=device)
+        for length in (1, 64):
+            text = (f"Decode the ordered {length}-element {kind} vector from its numerical "
+                    "encoder embedding. Recover the original float values.")
+            result[(kind, length)] = torch.tensor(tokenizer.encode(text, add_special_tokens=True),
+                                                  dtype=torch.long, device=device)
     return result
 
 
@@ -79,7 +93,7 @@ def qwen_forward(model, projection, readout, items, prompts, device,
             z = torch.zeros_like(z)
         elif condition == "shuffled":
             z = replacement[i]["z"]
-        prompt = embed(prompts[e["kind"]])
+        prompt = embed(prompts[(e["kind"], e["length"])])
         numerical = projection(z.to(device)).unsqueeze(0)
         seqs.append(torch.cat([prompt.float(), numerical.float()], dim=0))
     ends = torch.tensor([len(x) - 1 for x in seqs], device=device)
@@ -93,7 +107,8 @@ def shuffled_donors(items, seed=1209):
     rng = random.Random(seed)
     result = []
     for e in items:
-        candidates = [x for x in items if x["group"] != e["group"] and x["kind"] == e["kind"]]
+        candidates = [x for x in items if x["group"] != e["group"] and
+                      x["kind"] == e["kind"] and x["length"] == e["length"]]
         result.append(rng.choice(candidates))
     return result
 
@@ -101,10 +116,17 @@ def shuffled_donors(items, seed=1209):
 def vector_errors(pred, items, stats):
     pred = pred.detach().cpu().float()
     ys = torch.stack([e["target"] for e in items])
+    mask = torch.stack([e["mask"] for e in items]).float()
     scales = torch.stack([stats[e["kind"]][1] for e in items])
-    nrmse = ((pred - ys) / scales).square().mean(dim=1).sqrt().numpy()
-    mae = (pred - ys).abs().mean(dim=1).numpy()
-    return nrmse, mae, pred.numpy(), ys.numpy()
+    nrmse = ((((pred - ys) / scales).square() * mask).sum(dim=1) / mask.sum(1)).sqrt().numpy()
+    mae = (((pred - ys).abs() * mask).sum(dim=1) / mask.sum(1)).numpy()
+    return nrmse, mae, pred.numpy(), ys.numpy(), mask.numpy().astype(bool)
+
+
+def unstandardize(pred, items, stats):
+    means = torch.stack([stats[e["kind"]][0] for e in items])
+    scales = torch.stack([stats[e["kind"]][1] for e in items])
+    return pred.detach().cpu().float() * scales + means
 
 
 @torch.inference_mode()
@@ -119,9 +141,11 @@ def evaluate_qwen(model, projection, readout, items, prompts, stats, device, bat
             d = donors[i:i + batch_size] if condition == "shuffled" else None
             preds.append(qwen_forward(model, projection, readout, b, prompts, device,
                                       condition, d).cpu())
-        pred = torch.cat(preds)
+        pred = unstandardize(torch.cat(preds), items, stats)
         nrmse, mae, values, targets = vector_errors(pred, items, stats)
-        out[condition] = {"nrmse": nrmse, "mae": mae, "values": values, "targets": targets}
+        mask = torch.stack([e["mask"] for e in items]).numpy()
+        out[condition] = {"nrmse": nrmse, "mae": mae, "values": values,
+                          "targets": targets, "mask": mask}
     return out
 
 
@@ -141,11 +165,15 @@ def train_encoder_probe(train, dev, test, stats, device, patience=12):
     def targets(items):
         return torch.stack([e["target_norm"] for e in items]).to(device)
 
+    def masks(items):
+        return torch.stack([e["mask"] for e in items]).to(device).float()
+
     def eval_loss(model, items):
         model.eval()
         with torch.no_grad():
             p = model(torch.stack([e["z"] for e in items]).to(device), kind_ids(items))
-            return float((p - targets(items)).square().mean())
+            mask = masks(items)
+            return float(((p - targets(items)).square() * mask).sum() / mask.sum())
 
     probe = Probe().to(device)
     opt = torch.optim.AdamW(probe.parameters(), lr=1e-3, weight_decay=1e-4)
@@ -160,7 +188,8 @@ def train_encoder_probe(train, dev, test, stats, device, patience=12):
             z = torch.stack([e["z"] for e in b]).to(device)
             y = targets(b)
             opt.zero_grad(set_to_none=True)
-            loss = (probe(z, kind_ids(b)) - y).square().mean()
+            mask = masks(b)
+            loss = ((probe(z, kind_ids(b)) - y).square() * mask).sum() / mask.sum()
             loss.backward(); opt.step()
         score = eval_loss(probe, dev)
         if score < best - 1e-6:
@@ -183,7 +212,7 @@ def train_encoder_probe(train, dev, test, stats, device, patience=12):
                     else: z = donors[i + j]["z"]
                     zs.append(z)
                 pred.append(probe(torch.stack(zs).to(device), kind_ids(b)).cpu())
-        errors = vector_errors(torch.cat(pred), test, stats)
+        errors = vector_errors(unstandardize(torch.cat(pred), test, stats), test, stats)
         result[condition] = {"mean_normalized_rmse": float(errors[0].mean()),
                              "mean_absolute_error": float(errors[1].mean())}
     return {"best_dev_mse": best, "epochs": epoch, "results": result}
@@ -192,12 +221,15 @@ def train_encoder_probe(train, dev, test, stats, device, patience=12):
 def metrics_and_ci(evaluated, items, seed=19):
     result = {}
     for condition, x in evaluated.items():
+        mask = x["mask"]
+        err = np.abs(x["values"] - x["targets"])
         result[condition] = {
             "normalized_rmse": float(x["nrmse"].mean()),
             "mean_absolute_error": float(x["mae"].mean()),
-            "scalar_within_tolerance": float((np.abs(x["values"] - x["targets"]) <=
-                np.maximum(1e-6, np.abs(x["targets"]) * 1e-3)).mean()),
-            "scalar_sign_accuracy": float((np.sign(x["values"]) == np.sign(x["targets"])).mean()),
+            "scalar_within_tolerance": float(((err <= np.maximum(1e-6,
+                np.abs(x["targets"]) * 1e-3)) & mask).sum() / mask.sum()),
+            "scalar_sign_accuracy": float(((np.sign(x["values"]) ==
+                np.sign(x["targets"])) & mask).sum() / mask.sum()),
         }
     exact, shuffled, withheld = (evaluated[k]["nrmse"] for k in ("exact", "shuffled", "withheld"))
     groups = np.array([e["group"] for e in items])
@@ -277,8 +309,9 @@ def main():
             batch = [train[i] for i in batches[bi].tolist()]
             z = torch.stack([e["z"] for e in batch]).to(device)
             y = torch.stack([e["target_norm"] for e in batch]).to(device)
+            mask = torch.stack([e["mask"] for e in batch]).to(device).float()
             pred = qwen_forward(model, projection, readout, batch, prompts, device)
-            loss = nn.functional.mse_loss(pred, y)
+            loss = ((pred - y).square() * mask).sum() / mask.sum()
             optimizer.zero_grad(set_to_none=True); loss.backward()
             torch.nn.utils.clip_grad_norm_(params, 1.0, error_if_nonfinite=True)
             optimizer.step(); running.append(float(loss.detach()))
