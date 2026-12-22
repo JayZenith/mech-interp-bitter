@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 import torch
 from torch import nn
-from transformers import AutoModelForCausalLM, AutoTokenizer, Adafactor
+from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer, Adafactor
 from scale_train import MODELS, read, make, donors, quantity
 from scale_projection_adapter import Projection
 from scale_corpus import OUT
@@ -85,9 +85,18 @@ def main():
     device=torch.device('cuda')
     revision=(OUT/'qwen17.revision').read_text().strip()
     model_id=MODELS['large']
-    tok=AutoTokenizer.from_pretrained(model_id,revision=revision,local_files_only=False)
-    model=AutoModelForCausalLM.from_pretrained(model_id,revision=revision,local_files_only=False,
-        torch_dtype=torch.bfloat16,attn_implementation='eager').to(device)
+    outdir=OUT/'full-finetune-1p7b'; outdir.mkdir(exist_ok=True)
+    resume=outdir/'resume.pt'; best_path=outdir/'best.pt'
+    tok=AutoTokenizer.from_pretrained(model_id,revision=revision,local_files_only=True)
+    if resume.exists():
+        # A full checkpoint already contains the pretrained weights. Rebuild from
+        # cached config so checkpoint rotation does not also require HF shards.
+        config=AutoConfig.from_pretrained(model_id,revision=revision,local_files_only=True)
+        model=AutoModelForCausalLM.from_config(config,attn_implementation='eager').to(
+            device=device,dtype=torch.bfloat16)
+    else:
+        model=AutoModelForCausalLM.from_pretrained(model_id,revision=revision,local_files_only=False,
+            torch_dtype=torch.bfloat16,attn_implementation='eager').to(device)
     model.config.use_cache=False
     model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={'use_reentrant':False})
     for p in model.parameters(): p.requires_grad_(True)
@@ -110,8 +119,7 @@ def main():
     params=list(model.parameters())+list(proj.parameters())
     opt=Adafactor(params,lr=5e-5,relative_step=False,scale_parameter=False,warmup_init=False,weight_decay=1e-3)
 
-    outdir=OUT/'full-finetune-1p7b'; outdir.mkdir(exist_ok=True)
-    resume=outdir/'resume.pt'; best_path=outdir/'best.pt'; history=[]
+    history=[]
     epoch=0; next_batch=0; saved_order=None; running_losses=[]
     stale=0; best_delta=-float('inf'); best_acc=-float('inf')
     if resume.exists():
